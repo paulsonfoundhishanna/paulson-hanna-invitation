@@ -1,64 +1,9 @@
 // ================= CONFIG =================
-// Same shared Google Sheet as the Friends and Family sites (see ../SETUP-RSVP.md)
+// After setting up the Google Sheet (see SETUP.md), paste the Apps Script web-app URL here.
 const RSVP_SHEET_URL = "https://script.google.com/macros/s/AKfycbyZ0tI-mKvD_uqm8EVnaaFFJv0fEKM-iNxKbEqPO9Hh04jEV5HtYhso-kGhL6wol16a/exec";
 // Which invitation this is — shown in the RSVP sheet's "Site" column
 const SITE_NAME = "General";
 const WEDDING = new Date("2027-02-06T11:00:00+05:30");
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-// ================= STARRY SKY =================
-const sky = document.getElementById("sky");
-const ctx = sky.getContext("2d");
-let stars = [], sparks = [], W = 0, H = 0, DPR = 1;
-function sizeSky() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
-  W = innerWidth; H = innerHeight;
-  sky.width = W * DPR; sky.height = H * DPR;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const n = Math.round(Math.min(260, (W * H) / 4500));
-  stars = Array.from({ length: n }, () => ({
-    x: Math.random() * W, y: Math.random() * H,
-    r: Math.random() < .08 ? 1.2 + Math.random() * 1.2 : .3 + Math.random() * .8,
-    a: Math.random() * Math.PI * 2, s: .004 + Math.random() * .018, v: .02 + Math.random() * .06
-  }));
-}
-function drawSky() {
-  ctx.clearRect(0, 0, W, H);
-  for (const st of stars) {
-    st.a += st.s;
-    st.y -= st.v; if (st.y < -4) { st.y = H + 4; st.x = Math.random() * W; }
-    const o = .35 + .65 * Math.abs(Math.sin(st.a));
-    ctx.globalAlpha = o;
-    ctx.fillStyle = "#fff8ea";
-    ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
-    if (st.r > 1.2) {
-      ctx.globalAlpha = o * .18;
-      ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 4, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  for (let i = sparks.length - 1; i >= 0; i--) {
-    const p = sparks[i];
-    p.x += p.vx; p.y += p.vy; p.vy += .02; p.life -= .016;
-    if (p.life <= 0) { sparks.splice(i, 1); continue; }
-    ctx.globalAlpha = p.life;
-    ctx.fillStyle = p.c;
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  requestAnimationFrame(drawSky);
-}
-function sparkle(x, y, n = 18) {
-  if (reduceMotion) return;
-  for (let i = 0; i < n; i++) {
-    const ang = Math.random() * Math.PI * 2, sp = .6 + Math.random() * 2.4;
-    sparks.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: .6 + Math.random() * 1.6,
-      life: .6 + Math.random() * .6, c: Math.random() < .5 ? "#fff3d6" : "#d8bf8a" });
-  }
-}
-sizeSky();
-addEventListener("resize", sizeSky);
-drawSky();
-document.addEventListener("pointerdown", e => sparkle(e.clientX, e.clientY));
 
 // ================= OPENER + MUSIC =================
 const opener = document.getElementById("opener");
@@ -89,35 +34,52 @@ async function pauseMusic() {
   musicBtn.classList.remove("playing");
 }
 
+// always start at the top: don't restore an old scroll position behind the opener
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 window.scrollTo(0, 0);
 
-function openInvite() {
-  if (opener.classList.contains("gone")) return;
+document.getElementById("openBtn").addEventListener("click", () => {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   window.scrollTo(0, 0);
   opener.classList.add("gone");
   document.body.classList.remove("locked");
   document.body.classList.add("opened");
-  sparkle(innerWidth / 2, innerHeight / 2, 60);
   playMusic();
-}
-opener.addEventListener("click", openInvite);
+  startLeaves();
+});
 musicBtn.addEventListener("click", () => audio.paused ? playMusic() : pauseMusic());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && !audio.paused) { audio.pause(); audio.dataset.resume = "1"; }
   else if (!document.hidden && audio.dataset.resume) { audio.play().catch(() => {}); delete audio.dataset.resume; }
 });
 
+// ================= FALLING LEAVES =================
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const leafColors = ["#C49A5A", "#B5651D", "#8E2C3A", "#D9A441", "#A0522D", "#E3C892"];
+function spawnLeaf() {
+  const box = document.querySelector(".leaves");
+  const l = document.createElement("span");
+  l.className = "leaf";
+  const size = 8 + Math.random() * 12;
+  const dur = 9 + Math.random() * 8;
+  l.style.cssText = `left:${Math.random() * 100}vw;width:${size}px;height:${size}px;background:${leafColors[(Math.random() * leafColors.length) | 0]};` +
+    `--drift:${(Math.random() - .5) * 220}px;--spin:${(Math.random() - .5) * 900}deg;animation-duration:${dur}s;opacity:${.45 + Math.random() * .4}`;
+  box.appendChild(l);
+  setTimeout(() => l.remove(), dur * 1000);
+}
+function startLeaves() {
+  if (reduceMotion) return;
+  for (let i = 0; i < 6; i++) setTimeout(spawnLeaf, i * 400);
+  setInterval(spawnLeaf, 1600);
+}
+
 // ================= COUNTDOWN =================
 const pad = n => String(n).padStart(2, "0");
-let cdTimer;
 function tick() {
   let diff = WEDDING - new Date();
   if (diff <= 0) {
     document.getElementById("countdown").hidden = true;
     document.getElementById("cd-done").hidden = false;
-    clearInterval(cdTimer);
     return;
   }
   const d = Math.floor(diff / 864e5); diff -= d * 864e5;
@@ -129,7 +91,7 @@ function tick() {
   document.getElementById("cd-m").textContent = pad(m);
   document.getElementById("cd-s").textContent = pad(s);
 }
-tick(); cdTimer = setInterval(tick, 1000);
+tick(); setInterval(tick, 1000);
 
 // ================= REVEAL ON SCROLL =================
 const io = new IntersectionObserver(entries => {
@@ -137,30 +99,23 @@ const io = new IntersectionObserver(entries => {
 }, { threshold: 0.15 });
 document.querySelectorAll(".reveal").forEach(el => io.observe(el));
 
-// ================= RSVP (Google Sheet only) =================
+// ================= RSVP =================
 const form = document.getElementById("rsvpForm");
 const status = document.getElementById("formStatus");
-const submitBtn = form.querySelector("button[type=submit]");
 form.addEventListener("submit", async e => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(form));
   if (!data.name.trim()) { status.textContent = "Please enter your name 🙏"; form.name.focus(); return; }
   data.site = SITE_NAME;
 
-  submitBtn.disabled = true;
-  status.textContent = "Sending…";
-  try {
-    await fetch(RSVP_SHEET_URL, { method: "POST", mode: "no-cors", keepalive: true,
-      body: new URLSearchParams({ ...data, submittedAt: new Date().toISOString() }) });
-    status.textContent = data.attending === "Unable to attend"
-      ? "Thank you for letting us know — you'll be missed! 🤍"
-      : "Thank you! We can't wait to celebrate with you 🤍";
-    form.reset();
-    const r = submitBtn.getBoundingClientRect();
-    sparkle(r.left + r.width / 2, r.top, 40);
-  } catch (err) {
-    status.textContent = "Couldn't send — please check your internet and try again.";
-  } finally {
-    submitBtn.disabled = false;
+  // save to the shared Google Sheet
+  if (RSVP_SHEET_URL) {
+    fetch(RSVP_SHEET_URL, { method: "POST", mode: "no-cors", keepalive: true,
+      body: new URLSearchParams({ ...data, submittedAt: new Date().toISOString() }) }).catch(() => {});
   }
+
+  status.textContent = data.attending === "Unable to attend"
+    ? "Thank you for letting us know — we'll miss you! 🤍"
+    : "Thank you! We can't wait to celebrate with you 🤍";
+  form.reset();
 });
